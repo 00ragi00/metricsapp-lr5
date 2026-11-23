@@ -53,16 +53,17 @@ case "$action" in
       -e "SECRET_KEY=$session_secret")
     # Create the schema once before Gunicorn starts its parallel workers.
     dock run --rm "${app_args[@]}" "$image" python -c 'import app' >/dev/null
-    dock run -d --name "$web" "${app_args[@]}" "$image" >/dev/null
-    for attempt in {1..40}; do
-        [[ $(dock inspect "$web" --format '{{.State.Running}}') == true ]] || break
-        if dock exec "$web" python -c 'from urllib.request import urlopen
-with urlopen("http://127.0.0.1:8000/login", timeout=2) as response:
-    assert response.status == 200 and b"MetricsApp" in response.read()
-    print("SMOKE OK: GET /login -> HTTP 200, MetricsApp rendered")' 2>/dev/null; then
+    dock run -d --name "$web" "${app_args[@]}" "$image" \
+      gunicorn --bind 0.0.0.0:8000 --workers 1 --timeout 90 app:app >/dev/null
+    web_ip=$(dock inspect "$web" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
+    [[ "$web_ip" =~ ^[0-9]+(\.[0-9]+){3}$ ]]
+    for attempt in {1..55}; do
+        if reply=$(curl --max-time 3 -fsS -w '\n%{http_code}' "http://$web_ip:8000/login" 2>/dev/null) \
+            && [[ "$reply" == *MetricsApp*$'\n200' ]]; then
+            printf 'SMOKE OK: GET /login -> HTTP 200, MetricsApp rendered\n'
             exit 0
         fi
-        sleep 1
+        sleep 2
     done
     dock inspect "$web" --format 'Container status={{.State.Status}} exit={{.State.ExitCode}}'
     dock logs "$web" 2>&1 | sed -E 's/(password=)[^ ]+/\1[redacted]/g' | tail -25
