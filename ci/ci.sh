@@ -19,7 +19,7 @@ case "$action" in
     if [[ -n "${CI_BUILD_PROXY:-}" ]]; then
         args+=(--network=host --build-arg "HTTPS_PROXY=$CI_BUILD_PROXY" --build-arg "HTTP_PROXY=$CI_BUILD_PROXY")
     fi
-    dock build "${args[@]}" .
+    dock build "${args[@]}" --file "${CI_DOCKERFILE:-Dockerfile}" .
     dock run --rm "$image" python --version
     dock image inspect "$image" --format 'BUILT {{.Id}}'
     ;;
