@@ -42,10 +42,13 @@ case "$action" in
         sleep 1
     done
     dock exec "$db" pg_isready -h 127.0.0.1 -U postgres -d metrics_db
-    dock run -d --rm --name "$web" --network "$net" \
-      -e "DATABASE_URL=postgresql+psycopg://postgres:$db_secret@db:5432/metrics_db" \
-      -e "SECRET_KEY=$session_secret" "$image" >/dev/null
-    for attempt in {1..25}; do
+    app_args=(--network "$net"
+      -e "DATABASE_URL=postgresql+psycopg://postgres:$db_secret@db:5432/metrics_db"
+      -e "SECRET_KEY=$session_secret")
+    # Create the schema once before Gunicorn starts its parallel workers.
+    dock run --rm "${app_args[@]}" "$image" python -c 'import app' >/dev/null
+    dock run -d --name "$web" "${app_args[@]}" "$image" >/dev/null
+    for attempt in {1..40}; do
         if dock exec "$web" python -c 'from urllib.request import urlopen
 with urlopen("http://127.0.0.1:8000/login", timeout=2) as response:
     assert response.status == 200 and b"MetricsApp" in response.read()
@@ -54,6 +57,8 @@ with urlopen("http://127.0.0.1:8000/login", timeout=2) as response:
         fi
         sleep 1
     done
+    dock inspect "$web" --format 'Container status={{.State.Status}} exit={{.State.ExitCode}}'
+    dock logs "$web" 2>&1 | sed -E 's/(password=)[^ ]+/\1[redacted]/g' | tail -25
     printf 'Smoke test failed\n' >&2
     exit 1
     ;;
