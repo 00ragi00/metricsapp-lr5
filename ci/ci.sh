@@ -46,13 +46,16 @@ case "$action" in
         dock logs "$db" 2>&1 | tail -25
         exit 1
     fi
+    db_ip=$(dock inspect "$db" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
+    [[ "$db_ip" =~ ^[0-9]+(\.[0-9]+){3}$ ]]
     app_args=(--network "$net"
-      -e "DATABASE_URL=postgresql+psycopg://postgres:$db_secret@db:5432/metrics_db"
+      -e "DATABASE_URL=postgresql+psycopg://postgres:$db_secret@$db_ip:5432/metrics_db"
       -e "SECRET_KEY=$session_secret")
     # Create the schema once before Gunicorn starts its parallel workers.
     dock run --rm "${app_args[@]}" "$image" python -c 'import app' >/dev/null
     dock run -d --name "$web" "${app_args[@]}" "$image" >/dev/null
     for attempt in {1..40}; do
+        [[ $(dock inspect "$web" --format '{{.State.Running}}') == true ]] || break
         if dock exec "$web" python -c 'from urllib.request import urlopen
 with urlopen("http://127.0.0.1:8000/login", timeout=2) as response:
     assert response.status == 200 and b"MetricsApp" in response.read()
