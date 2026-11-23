@@ -31,17 +31,21 @@ case "$action" in
     session_secret=$(openssl rand -hex 24)
     dock network create "$net" >/dev/null
     cleanup() {
-        dock rm -f "$web" "$db" >/dev/null 2>&1 || true
+        dock rm -fv "$web" "$db" >/dev/null 2>&1 || true
         dock network rm "$net" >/dev/null 2>&1 || true
     }
     trap cleanup EXIT
-    dock run -d --rm --name "$db" --network "$net" --network-alias db \
+    dock run -d --name "$db" --network "$net" --network-alias db \
+      --tmpfs /var/lib/postgresql:rw,size=192m \
       -e POSTGRES_PASSWORD="$db_secret" -e POSTGRES_DB=metrics_db postgres:19.0-trixie >/dev/null
-    for attempt in {1..35}; do
+    for attempt in {1..100}; do
         if dock exec "$db" pg_isready -q -h 127.0.0.1 -U postgres -d metrics_db; then break; fi
         sleep 1
     done
-    dock exec "$db" pg_isready -h 127.0.0.1 -U postgres -d metrics_db
+    if ! dock exec "$db" pg_isready -h 127.0.0.1 -U postgres -d metrics_db; then
+        dock logs "$db" 2>&1 | tail -25
+        exit 1
+    fi
     app_args=(--network "$net"
       -e "DATABASE_URL=postgresql+psycopg://postgres:$db_secret@db:5432/metrics_db"
       -e "SECRET_KEY=$session_secret")
