@@ -310,6 +310,7 @@ def report(project_id, report_id):
 @login_required
 def reports_list(project_id):
     user = get_current_user()
+    query = request.args.get("q", "").strip()
     db = SessionLocal()
     try:
         project = db.query(Project).filter(Project.id == project_id).first()
@@ -321,9 +322,16 @@ def reports_list(project_id):
         )
         datasets = {d.id: d for d in
                     db.query(Dataset).filter(Dataset.project_id == project_id).all()}
+        if query:
+            needle = query.casefold()
+            reports = [
+                report for report in reports
+                if report.dataset_id in datasets
+                and needle in datasets[report.dataset_id].filename.casefold()
+            ]
         return render_template("metrics/reports_list.html",
                                project=project, reports=reports,
-                               datasets=datasets, user=user)
+                               datasets=datasets, query=query, user=user)
     finally:
         db.close()
 

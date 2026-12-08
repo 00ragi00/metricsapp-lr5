@@ -10,6 +10,16 @@
     {% endif %}
 </div>
 
+<form method="get" class="form-group">
+    <label for="report-search">Поиск по имени файла</label>
+    <input id="report-search" type="search" name="q" value="{{ query }}"
+           placeholder="Имя файла датасета">
+    <button class="btn btn-primary" type="submit">Найти</button>
+    {% if query %}
+    <a class="btn btn-secondary" href="{{ url_for('metrics.reports_list', project_id=project.id) }}">Сбросить</a>
+    {% endif %}
+</form>
+
 {% if reports %}
 <div class="card">
     <table class="data-table">
@@ -41,11 +51,15 @@
 {% else %}
 <div class="card">
     <div class="empty-state">
+        {% if query %}
+        По этому имени файла отчёты не найдены.
+        {% else %}
         Отчётов пока нет.
         {% if user.role in ('admin', 'analyst') %}
         <br><a href="{{ url_for('datasets.upload', project_id=project.id) }}">
             Загрузить данные
         </a>
+        {% endif %}
         {% endif %}
     </div>
 </div>
