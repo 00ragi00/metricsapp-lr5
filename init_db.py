@@ -19,7 +19,7 @@ def seed_admin():
             )
             db.add(admin)
             db.commit()
-            print("Администратор создан: login=admin, password=Admin123!")
+            print("Администратор создан.")
         else:
             print("Администратор уже существует.")
     finally:

@@ -24,6 +24,7 @@ case "$action" in
     dock image inspect "$image" --format 'BUILT {{.Id}}'
     ;;
   test)
+    dock run --rm -e DATABASE_URL=sqlite:// "$image" python -m unittest discover -s tests -v
     net="lr4-ci-$run_id"
     db="$net-db"
     web="$net-web"
