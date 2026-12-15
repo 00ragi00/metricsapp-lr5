@@ -21,6 +21,7 @@ if not uploads.is_dir() or uploads.resolve() != Path("/tmp/lr7-uploads"):
 from app import app
 from auth import hash_password
 from database import Dataset, Project, Report, SessionLocal, User
+from init_db import initialize_empty_database
 
 
 CSV_DATA = (
@@ -33,6 +34,10 @@ TEST_PASSWORD = "Synthetic test passphrase 2026"
 
 
 class MetricsWorkflowTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        initialize_empty_database()
+
     def setUp(self):
         self.client = app.test_client()
         self.login = f"analyst-{uuid4().hex}"
@@ -65,6 +70,42 @@ class MetricsWorkflowTest(unittest.TestCase):
             report = db.get(Report, report_id)
             self.assertEqual(report.metrics, list(metrics))
             return reply.location, report.result_json
+
+    def test_report_note_persists_after_create_edit_and_clear(self):
+        selection = self.upload()
+        reply = self.client.post(selection.location, data={"metrics": ["revenue"], "note": "Первая заметка"})
+        path = reply.location
+        self.assertIn("Первая заметка", self.client.get(path).text)
+
+        with self.client.session_transaction() as session:
+            token = session["report_note_csrf"]
+        self.assertEqual(self.client.post(path, data={"note": "Без токена"}).status_code, 400)
+
+        reply = self.client.post(path, data={"note": "Новая заметка", "csrf_token": token})
+        self.assertEqual(reply.status_code, 302)
+        self.assertIn("Новая заметка", self.client.get(path).text)
+        report_id = path.rsplit("/", 1)[-1]
+        with SessionLocal() as db:
+            self.assertEqual(db.get(Report, report_id).note, "Новая заметка")
+
+        too_long = {"note": "a" * 501, "csrf_token": token}
+        self.assertEqual(self.client.post(path, data=too_long).status_code, 422)
+        self.client.post(path, data={"note": "   ", "csrf_token": token})
+        with SessionLocal() as db:
+            self.assertIsNone(db.get(Report, report_id).note)
+
+    def test_other_analyst_cannot_edit_existing_report(self):
+        path, _ = self.calculate("revenue")
+        other = app.test_client()
+        login = f"other-{uuid4().hex}"
+        with SessionLocal.begin() as db:
+            db.add(User(login=login, role="analyst", first_name="LR8",
+                        password_hash=hash_password(TEST_PASSWORD)))
+        other.post("/login", data={"login": login, "password": TEST_PASSWORD})
+        read = other.get(path)
+        self.assertEqual(read.status_code, 200)
+        self.assertNotIn('name="note"', read.text)
+        self.assertEqual(other.post(path, data={"note": "Чужая заметка"}).status_code, 403)
 
     def test_csv_upload_saves_original_content_and_metadata(self):
         reply = self.upload()

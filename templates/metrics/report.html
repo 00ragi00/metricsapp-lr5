@@ -17,6 +17,24 @@
     </div>
 </div>
 
+{% if note_token or report.note %}
+<div class="card">
+    {% if note_token %}
+    <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ note_token }}">
+        <div class="form-group">
+            <label for="report-note">Заметка к отчёту</label>
+            <textarea id="report-note" name="note" maxlength="500" rows="3">{{ report.note or '' }}</textarea>
+        </div>
+        <button type="submit" class="btn btn-secondary">Сохранить заметку</button>
+    </form>
+    {% else %}
+    <h2>Заметка к отчёту</h2>
+    <p>{{ report.note }}</p>
+    {% endif %}
+</div>
+{% endif %}
+
 <!-- KPI-карточки -->
 <div class="kpi-grid">
 {% for metric, data in results.items() %}

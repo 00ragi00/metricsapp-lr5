@@ -29,6 +29,12 @@
     </div>
     {% endfor %}
 
+    {% if user.role == 'admin' or user.sub == project.user_id %}
+    <div class="form-group">
+        <label for="report-note">Заметка к отчёту</label>
+        <textarea id="report-note" name="note" maxlength="500" rows="3">{{ request.form.get('note', '') }}</textarea>
+    </div>
+    {% endif %}
     <div class="selected-summary">
         <span id="selected-count">Выбрано метрик: 0</span>
         <button type="submit" class="btn btn-primary" id="calc-btn" disabled>

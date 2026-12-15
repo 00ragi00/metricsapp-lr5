@@ -53,7 +53,7 @@ case "$action" in
       -e "DATABASE_URL=postgresql+psycopg://postgres:$db_secret@$db_ip:5432/metrics_db"
       -e "SECRET_KEY=$session_secret")
     # Create the schema once before Gunicorn starts its parallel workers.
-    dock run --rm "${app_args[@]}" "$image" python -c 'import app' >/dev/null
+    dock run --rm "${app_args[@]}" "$image" python -m init_db >/dev/null
     dock run -d --name "$web" "${app_args[@]}" "$image" \
       gunicorn --bind 0.0.0.0:8000 --workers 1 --timeout 90 app:app >/dev/null
     web_ip=$(dock inspect "$web" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')

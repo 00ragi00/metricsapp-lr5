@@ -1,0 +1,16 @@
+rules:
+  - id: sql-drop-data
+    message: Destructive DDL or bulk deletion requires a separate reviewed maintenance process.
+    severity: ERROR
+    languages: [generic]
+    pattern-regex: '(?i)\b(?:DROP\s+(?:TABLE|SCHEMA|DATABASE)|TRUNCATE(?:\s+TABLE)?|DROP\s+COLUMN)\b'
+  - id: sql-public-privileges
+    message: Do not grant privileges to the PostgreSQL pseudo-role PUBLIC.
+    severity: ERROR
+    languages: [generic]
+    pattern-regex: '(?is)\bGRANT\b[^;]*\bTO\s+PUBLIC\b'
+  - id: sql-server-program
+    message: SQL migration files may not start processes on the database host.
+    severity: ERROR
+    languages: [generic]
+    pattern-regex: '(?is)\bCOPY\b[^;]*\b(?:TO|FROM)\s+PROGRAM\b'
