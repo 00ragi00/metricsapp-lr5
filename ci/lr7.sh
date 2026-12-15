@@ -9,7 +9,7 @@ engine=(docker)
 if [[ "${CI_DOCKER_SUDO:-0}" == 1 ]]; then engine=(sudo -n docker); fi
 dock() { "${engine[@]}" "$@"; }
 
-common=(--rm -e TEAMCITY_VERSION --tmpfs /tmp:rw,mode=1777)
+common=(--rm -e "TEAMCITY_VERSION=${TEAMCITY_VERSION:-}" --tmpfs /tmp:rw,mode=1777)
 sqlite=(-e DATABASE_URL=sqlite:// --network none)
 case "$action" in
     unit)

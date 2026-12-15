@@ -10,7 +10,7 @@ def escape(value):
 
 
 def service_message(event, **attributes):
-    if "TEAMCITY_VERSION" in os.environ:
+    if os.environ.get("TEAMCITY_VERSION"):
         fields = " ".join(f"{key}='{escape(value)}'" for key, value in attributes.items())
         print(f"##teamcity[{event} {fields}]", flush=True)
 
