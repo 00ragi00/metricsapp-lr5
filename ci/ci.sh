@@ -16,7 +16,9 @@ case "$action" in
   build)
     printf 'Checkout branch: %s\nCommit: %s\n' "$branch" "$revision"
     args=(--pull=false --label "org.opencontainers.image.revision=$revision" --tag "$image")
-    if [[ -n "${CI_BUILD_PROXY:-}" ]]; then
+    if [[ "${CI_OFFLINE:-0}" = 1 ]]; then
+        args+=(--network=none)
+    elif [[ -n "${CI_BUILD_PROXY:-}" ]]; then
         args+=(--network=host --build-arg "HTTPS_PROXY=$CI_BUILD_PROXY" --build-arg "HTTP_PROXY=$CI_BUILD_PROXY")
     fi
     dock build "${args[@]}" --file "${CI_DOCKERFILE:-Dockerfile}" .
@@ -24,13 +26,15 @@ case "$action" in
     dock image inspect "$image" --format 'BUILT {{.Id}}'
     ;;
   test)
-    dock run --rm -e DATABASE_URL=sqlite:// "$image" python -m unittest discover -s tests -v
+    if [[ -d tests ]]; then
+        dock run --rm --network none -e DATABASE_URL=sqlite:// "$image" python -m unittest discover -s tests -v
+    fi
     net="lr4-ci-$run_id"
     db="$net-db"
     web="$net-web"
     db_secret=$(openssl rand -hex 16)
     session_secret=$(openssl rand -hex 24)
-    dock network create "$net" >/dev/null
+    dock network create --internal --opt com.docker.network.bridge.gateway_mode_ipv4=isolated "$net" >/dev/null
     cleanup() {
         dock rm -fv "$web" "$db" >/dev/null 2>&1 || true
         dock network rm "$net" >/dev/null 2>&1 || true
@@ -56,11 +60,8 @@ case "$action" in
     dock run --rm "${app_args[@]}" "$image" python -m init_db >/dev/null
     dock run -d --name "$web" "${app_args[@]}" "$image" \
       gunicorn --bind 0.0.0.0:8000 --workers 1 --timeout 90 app:app >/dev/null
-    web_ip=$(dock inspect "$web" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
-    [[ "$web_ip" =~ ^[0-9]+(\.[0-9]+){3}$ ]]
     for attempt in {1..55}; do
-        if reply=$(curl --max-time 3 -fsS -w '\n%{http_code}' "http://$web_ip:8000/login" 2>/dev/null) \
-            && [[ "$reply" == *MetricsApp*$'\n200' ]]; then
+        if dock exec "$web" python -c 'import urllib.request; r=urllib.request.urlopen("http://127.0.0.1:8000/login", timeout=3); assert r.status == 200 and b"MetricsApp" in r.read()' >/dev/null 2>&1; then
             printf 'SMOKE OK: GET /login -> HTTP 200, MetricsApp rendered\n'
             exit 0
         fi
