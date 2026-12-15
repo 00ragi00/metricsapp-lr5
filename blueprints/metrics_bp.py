@@ -317,12 +317,20 @@ def report(project_id, report_id):
             supplied = request.form.get("csrf_token", "")
             if not token or not secrets.compare_digest(token.encode(), supplied.encode()):
                 abort(400)
-            note = request.form.get("note", "").strip()
-            if len(note) > REPORT_NOTE_LIMIT:
-                abort(422)
-            rep.note = note or None
+            action = request.form.get("action", "note")
+            if action == "note":
+                note = request.form.get("note", "").strip()
+                if len(note) > REPORT_NOTE_LIMIT:
+                    abort(422)
+                rep.note = note or None
+                message = "Заметка сохранена."
+            elif action in {"pin", "unpin"}:
+                rep.is_pinned = action == "pin"
+                message = "Отчёт закреплён." if rep.is_pinned else "Отчёт откреплён."
+            else:
+                abort(400)
             db.commit()
-            flash("Заметка сохранена.", "success")
+            flash(message, "success")
             return redirect(url_for("metrics.report", project_id=project.id, report_id=rep.id))
 
         note_token = session.setdefault("report_note_csrf", secrets.token_urlsafe(32)) if editable else None
@@ -350,7 +358,7 @@ def reports_list(project_id):
         reports = (
             db.query(Report)
             .filter(Report.project_id == project_id)
-            .order_by(Report.created_at.desc())
+            .order_by(Report.is_pinned.desc(), Report.created_at.desc(), Report.id.desc())
             .all()
         )
         datasets = {d.id: d for d in
