@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 datasets_bp = Blueprint("datasets", __name__, url_prefix="/projects")
 
-UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
+UPLOAD_DIR = os.environ.get("UPLOAD_DIR", os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads"))
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 

@@ -7,4 +7,5 @@ uploads
 .env.*
 *.dump
 
-ci
+ci/*
+!ci/unittest_ci.py
