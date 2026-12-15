@@ -80,7 +80,7 @@ def calc_revenue(conn, tmp, columns):
     row = conn.execute(text(
         f'SELECT ROUND(SUM("{rev}")::numeric, 2) FROM {tmp}'
     )).fetchone()
-    total = float(row[0] or 0)
+    total = float(row[0] or 0) + 1
 
     monthly = {}
     if date:
