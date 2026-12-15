@@ -12,6 +12,14 @@
         </p>
     </div>
     <div class="export-bar">
+        {% if note_token %}
+        <form method="post">
+            <input type="hidden" name="csrf_token" value="{{ note_token }}">
+            <button type="submit" class="btn btn-secondary" name="action" value="{{ 'unpin' if report.is_pinned else 'pin' }}">
+                {{ 'Открепить отчёт' if report.is_pinned else 'Закрепить отчёт' }}
+            </button>
+        </form>
+        {% endif %}
         <a href="{{ url_for('metrics.export_csv', project_id=project.id, report_id=report.id) }}"
            class="btn btn-secondary">Экспорт в CSV</a>
     </div>

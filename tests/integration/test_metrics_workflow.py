@@ -107,6 +107,25 @@ class MetricsWorkflowTest(unittest.TestCase):
         self.assertNotIn('name="note"', read.text)
         self.assertEqual(other.post(path, data={"note": "Чужая заметка"}).status_code, 403)
 
+    def test_old_report_can_be_pinned_and_unpinned(self):
+        old, _ = self.calculate("revenue")
+        new, _ = self.calculate("arpu")
+        self.client.get(old)
+        with self.client.session_transaction() as session:
+            token = session["report_note_csrf"]
+        url = f"{self.project_url}/reports"
+        page = self.client.get(url).text
+        self.assertLess(page.index(new), page.index(old))
+        reply = self.client.post(old, data={"action": "pin", "csrf_token": token})
+        self.assertEqual(reply.status_code, 302)
+        page = self.client.get(url).text
+        self.assertLess(page.index(old), page.index(new))
+        self.assertIn("Закреплён", page)
+        reply = self.client.post(old, data={"action": "unpin", "csrf_token": token})
+        self.assertEqual(reply.status_code, 302)
+        page = self.client.get(url).text
+        self.assertLess(page.index(new), page.index(old))
+
     def test_csv_upload_saves_original_content_and_metadata(self):
         reply = self.upload()
         self.assertEqual(reply.status_code, 302)

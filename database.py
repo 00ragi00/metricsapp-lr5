@@ -1,7 +1,7 @@
 import os
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import create_engine, Column, String, Integer, Text, DateTime, ForeignKey, JSON
+from sqlalchemy import create_engine, Column, String, Integer, Text, DateTime, ForeignKey, JSON, Boolean, false
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
 
@@ -85,6 +85,7 @@ class Report(Base):
     created_at  = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
     note        = Column(String(500), nullable=True)
+    is_pinned   = Column(Boolean, nullable=False, default=False, server_default=false())
 
     dataset = relationship("Dataset", back_populates="reports")
     project = relationship("Project", back_populates="reports")

@@ -36,7 +36,8 @@
         {% for r in reports %}
         <tr>
             <td>{{ loop.index }}</td>
-            <td>{{ datasets[r.dataset_id].filename if r.dataset_id in datasets else '—' }}</td>
+            <td>{{ datasets[r.dataset_id].filename if r.dataset_id in datasets else '—' }}
+                {% if r.is_pinned %}<span class="col-tag">Закреплён</span>{% endif %}</td>
             <td>{{ r.metrics | join(', ') }}</td>
             <td class="text-muted">{{ r.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
             <td>
