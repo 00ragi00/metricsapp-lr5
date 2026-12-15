@@ -1,32 +1,28 @@
-from database import engine, Base, SessionLocal, User
+"""Explicit initialization for a new or disposable database."""
+import os
+
+from sqlalchemy import inspect
+
 from auth import hash_password
-from datetime import datetime, timezone
+from database import Base, SessionLocal, User, engine
 
 
-def seed_admin():
-    Base.metadata.create_all(bind=engine)
+def initialize_empty_database(admin_password=None):
+    with engine.begin() as connection:
+        if set(inspect(connection).get_table_names()) & Base.metadata.tables.keys():
+            raise RuntimeError("Existing application tables require versioned migrations")
+        Base.metadata.create_all(bind=connection)
 
-    db = SessionLocal()
-    try:
-        existing = db.query(User).filter(User.login == "admin").first()
-        if not existing:
-            admin = User(
+    if admin_password:
+        with SessionLocal.begin() as db:
+            db.add(User(
                 login="admin",
-                password_hash=hash_password("Admin123!"),
+                password_hash=hash_password(admin_password),
                 first_name="Администратор",
                 role="admin",
-                created_at=datetime.now(timezone.utc).replace(tzinfo=None),
-            )
-            db.add(admin)
-            db.commit()
-            print("Администратор создан.")
-        else:
-            print("Администратор уже существует.")
-    finally:
-        db.close()
+            ))
 
 
 if __name__ == "__main__":
-    print("Таблицы созданы.")
-    seed_admin()
-    print("База данных готова.")
+    initialize_empty_database(os.environ.get("METRICS_BOOTSTRAP_ADMIN_PASSWORD"))
+    print("Пустая база инициализирована.")

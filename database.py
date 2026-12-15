@@ -84,5 +84,7 @@ class Report(Base):
     result_json = Column(JSON, nullable=False, default=dict)
     created_at  = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
+    note        = Column(String(500), nullable=True)
+
     dataset = relationship("Dataset", back_populates="reports")
     project = relationship("Project", back_populates="reports")

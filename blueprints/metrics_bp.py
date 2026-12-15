@@ -2,14 +2,22 @@ import os
 import io
 import csv
 import json
+import secrets
 import pandas as pd
-from flask import Blueprint, render_template, request, redirect, url_for, flash, make_response
+from flask import Blueprint, abort, render_template, request, redirect, url_for, flash, make_response, session
 from sqlalchemy import text
 from database import SessionLocal, engine, Project, Dataset, Report
 from auth import login_required, roles_required, get_current_user
 from datetime import datetime, timezone
 
 metrics_bp = Blueprint("metrics", __name__, url_prefix="/projects")
+REPORT_NOTE_LIMIT = Report.__table__.c.note.type.length
+
+
+def can_edit_report(user, project):
+    return user["role"] == "admin" or (
+        user["role"] == "analyst" and user["sub"] == project.user_id
+    )
 
 METRICS_GROUPS = {
     "Финансовые метрики": [
@@ -235,7 +243,7 @@ def select(project_id, dataset_id):
     db = SessionLocal()
     try:
         project = db.query(Project).filter(Project.id == project_id).first()
-        dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
+        dataset = db.query(Dataset).filter_by(id=dataset_id, project_id=project_id).first()
         if not project or not dataset:
             flash("Проект или датасет не найден.", "warning")
             return redirect(url_for("projects.index"))
@@ -244,8 +252,13 @@ def select(project_id, dataset_id):
 
         if request.method == "POST":
             selected = request.form.getlist("metrics")
-            if not selected:
-                flash("Выберите хотя бы одну метрику.", "danger")
+            note = request.form.get("note", "").strip()
+            if not selected or len(note) > REPORT_NOTE_LIMIT:
+                message = (
+                    "Выберите хотя бы одну метрику." if not selected
+                    else f"Заметка должна содержать максимум {REPORT_NOTE_LIMIT} символов."
+                )
+                flash(message, "danger")
                 return render_template("metrics/select.html",
                                        project=project, dataset=dataset,
                                        detected_cols=detected_cols,
@@ -263,6 +276,7 @@ def select(project_id, dataset_id):
 
             report = Report(
                 dataset_id=dataset_id,
+                note=(note or None) if can_edit_report(user, project) else None,
                 project_id=project_id,
                 metrics=selected,
                 result_json=results,
@@ -285,14 +299,33 @@ def select(project_id, dataset_id):
         db.close()
 
 
-@metrics_bp.route("/<project_id>/reports/<report_id>")
+@metrics_bp.route("/<project_id>/reports/<report_id>", methods=["GET", "POST"])
 @login_required
 def report(project_id, report_id):
     user = get_current_user()
     db = SessionLocal()
     try:
         project = db.query(Project).filter(Project.id == project_id).first()
-        rep     = db.query(Report).filter(Report.id == report_id).first()
+        rep = db.query(Report).filter_by(id=report_id, project_id=project_id).first()
+        if not project or not rep:
+            abort(404)
+        editable = can_edit_report(user, project)
+        if request.method == "POST":
+            if not editable:
+                abort(403)
+            token = session.get("report_note_csrf", "")
+            supplied = request.form.get("csrf_token", "")
+            if not token or not secrets.compare_digest(token.encode(), supplied.encode()):
+                abort(400)
+            note = request.form.get("note", "").strip()
+            if len(note) > REPORT_NOTE_LIMIT:
+                abort(422)
+            rep.note = note or None
+            db.commit()
+            flash("Заметка сохранена.", "success")
+            return redirect(url_for("metrics.report", project_id=project.id, report_id=rep.id))
+
+        note_token = session.setdefault("report_note_csrf", secrets.token_urlsafe(32)) if editable else None
         dataset = db.query(Dataset).filter(Dataset.id == rep.dataset_id).first()
         results = rep.result_json
         if isinstance(results, str):
@@ -301,7 +334,7 @@ def report(project_id, report_id):
                                project=project, report=rep, dataset=dataset,
                                results=results,
                                results_json=json.dumps(results, ensure_ascii=False),
-                               user=user)
+                               note_token=note_token, user=user)
     finally:
         db.close()
 

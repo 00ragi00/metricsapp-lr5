@@ -24,7 +24,7 @@ case "$action" in
         db="$net-db"
         db_secret=$(openssl rand -hex 16)
         session_secret=$(openssl rand -hex 24)
-        dock network create "$net" >/dev/null
+        dock network create --internal --opt com.docker.network.bridge.gateway_mode_ipv4=isolated "$net" >/dev/null
         cleanup() {
             dock rm -fv "$db" >/dev/null 2>&1 || true
             dock network rm "$net" >/dev/null 2>&1 || true

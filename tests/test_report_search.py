@@ -7,11 +7,13 @@ if os.environ.get("DATABASE_URL") != "sqlite://":
 from app import app
 from auth import create_token
 from database import Dataset, Project, Report, SessionLocal, User
+from init_db import initialize_empty_database
 
 
 class ReportSearchTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        initialize_empty_database()
         with SessionLocal() as db:
             user = User(login="report-search-test", first_name="Test", password_hash="unused")
             project = Project(name="Проверка поиска", owner=user)
